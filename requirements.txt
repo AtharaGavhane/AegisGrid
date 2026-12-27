@@ -8,7 +8,8 @@ numpy
 pypdf
 scikit-learn
 pydantic
-
 python-multipart
-
 langgraph
+fastmcp
+langchain-google-genai
+joblib
