@@ -1,8 +1,12 @@
-﻿import os
+﻿import logging
+import os
 import re
+import threading
 from pypdf import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
+
+logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 PDF_DIR = os.path.join("data", "ndma_pdfs")
 
@@ -42,11 +46,16 @@ class NDMARetriever:
         self.chunks = []
         self.vectorizer = None
         self.matrix = None
-        self._load_pdfs(pdf_dir)
+        self._load_thread = threading.Thread(
+            target=self._load_pdfs, args=(pdf_dir,), daemon=True
+        )
+        self._load_thread.start()
 
     def _load_pdfs(self, pdf_dir: str):
         if not os.path.isdir(pdf_dir):
             return
+
+        chunks = []
         for fname in sorted(os.listdir(pdf_dir)):
             if not fname.lower().endswith(".pdf"):
                 continue
@@ -58,7 +67,7 @@ class NDMARetriever:
                     text = clean_pdf_text(raw_text)
                     if len(text) < 80:
                         continue
-                    self.chunks.append({
+                    chunks.append({
                         "source": fname,
                         "page": page_idx + 1,
                         "text": text[:1600],
@@ -66,12 +75,15 @@ class NDMARetriever:
             except Exception:
                 continue
 
-        if self.chunks:
-            self.vectorizer = TfidfVectorizer(stop_words="english", max_features=8000)
-            self.matrix = self.vectorizer.fit_transform([c["text"] for c in self.chunks])
+        if chunks:
+            vectorizer = TfidfVectorizer(stop_words="english", max_features=8000)
+            matrix = vectorizer.fit_transform([c["text"] for c in chunks])
+            self.chunks = chunks
+            self.vectorizer = vectorizer
+            self.matrix = matrix
 
     def search(self, query: str, top_k: int = 2):
-        if not self.chunks or self.matrix is None:
+        if not self.chunks or self.vectorizer is None or self.matrix is None:
             return []
         q_vec = self.vectorizer.transform([query])
         sims = cosine_similarity(q_vec, self.matrix).flatten()
