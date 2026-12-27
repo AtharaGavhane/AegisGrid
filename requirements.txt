@@ -8,3 +8,5 @@ numpy
 pypdf
 scikit-learn
 pydantic
+
+python-multipart
